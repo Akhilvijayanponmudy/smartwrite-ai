@@ -1,0 +1,95 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    @apply bg-slate-950 text-slate-100 font-sans antialiased;
+    min-height: 100vh;
+  }
+}
+
+@layer components {
+  .card {
+    @apply bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-lg;
+  }
+  .btn-primary {
+    @apply bg-brand-600 hover:bg-brand-700 text-white font-medium px-4 py-2 rounded-lg
+           transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed
+           flex items-center gap-2 text-sm;
+  }
+  .btn-secondary {
+    @apply bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium px-4 py-2 rounded-lg
+           transition-all duration-150 flex items-center gap-2 text-sm border border-slate-700;
+  }
+  .btn-ghost {
+    @apply text-slate-400 hover:text-slate-100 hover:bg-slate-800 px-3 py-1.5 rounded-lg
+           transition-all duration-150 text-sm flex items-center gap-1.5;
+  }
+  .input {
+    @apply w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm
+           text-slate-100 placeholder-slate-500
+           focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent
+           transition-all duration-150;
+  }
+  .textarea {
+    @apply input resize-none;
+  }
+  .label {
+    @apply block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5;
+  }
+  .badge {
+    @apply inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium;
+  }
+  .badge-blue   { @apply badge bg-blue-500/20 text-blue-300; }
+  .badge-green  { @apply badge bg-emerald-500/20 text-emerald-300; }
+  .badge-purple { @apply badge bg-purple-500/20 text-purple-300; }
+  .badge-amber  { @apply badge bg-amber-500/20 text-amber-300; }
+  .badge-red    { @apply badge bg-red-500/20 text-red-300; }
+
+  /* markdown content styles */
+  .prose-dark {
+    @apply text-slate-300 leading-relaxed;
+  }
+  .prose-dark h1 { @apply text-2xl font-bold text-white mb-4 mt-6; }
+  .prose-dark h2 { @apply text-xl font-semibold text-white mb-3 mt-5; }
+  .prose-dark h3 { @apply text-lg font-semibold text-slate-100 mb-2 mt-4; }
+  .prose-dark p  { @apply mb-3; }
+  .prose-dark ul { @apply list-disc pl-5 mb-3 space-y-1; }
+  .prose-dark ol { @apply list-decimal pl-5 mb-3 space-y-1; }
+  .prose-dark li { @apply text-slate-300; }
+  .prose-dark code {
+    @apply bg-slate-800 text-brand-300 px-1.5 py-0.5 rounded text-xs font-mono;
+  }
+  .prose-dark pre {
+    @apply bg-slate-800 rounded-lg p-4 overflow-x-auto mb-3;
+  }
+  .prose-dark pre code {
+    @apply bg-transparent text-slate-300 text-sm;
+  }
+  .prose-dark strong { @apply text-white font-semibold; }
+  .prose-dark blockquote {
+    @apply border-l-4 border-brand-500 pl-4 italic text-slate-400 my-3;
+  }
+  .prose-dark a { @apply text-brand-400 underline; }
+  .prose-dark hr { @apply border-slate-700 my-5; }
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { @apply bg-slate-900; }
+::-webkit-scrollbar-thumb { @apply bg-slate-700 rounded-full; }
+::-webkit-scrollbar-thumb:hover { @apply bg-slate-600; }
+
+/* Loading shimmer */
+@keyframes shimmer {
+  0% { background-position: -1000px 0; }
+  100% { background-position: 1000px 0; }
+}
+.shimmer {
+  background: linear-gradient(90deg, #1e293b 25%, #334155 50%, #1e293b 75%);
+  background-size: 1000px 100%;
+  animation: shimmer 1.5s infinite;
+}
