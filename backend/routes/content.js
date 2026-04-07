@@ -6,7 +6,7 @@ const { generateContent, updateContent } = require('../services/openai');
 
 // POST /api/content/generate
 router.post('/generate', async (req, res) => {
-  const { productName, features, targetAudience, contentType, keywords = [], tone } = req.body;
+  const { productName, features, targetAudience, contentType, keywords = [], tone, featureContext = '', extraMeta = {} } = req.body;
   if (!productName || !features || !targetAudience || !contentType)
     return res.status(400).json({ error: 'Missing required fields: productName, features, targetAudience, contentType' });
 
@@ -15,13 +15,13 @@ router.post('/generate', async (req, res) => {
     return res.status(400).json({ error: `contentType must be one of: ${validTypes.join(', ')}` });
 
   try {
-    const content = await generateContent({ productName, features, targetAudience, contentType, keywords, tone });
+    const content = await generateContent({ productName, features, targetAudience, contentType, keywords, tone, featureContext, extraMeta });
     const firstLine = content.split('\n').find(l => l.trim());
     const title = firstLine ? firstLine.replace(/^#+\s*/, '').replace(/\*+/g, '').trim() : `${productName} — ${contentType}`;
     const id = uuidv4();
     const entry = db.createHistory({
       id, title, content_type: contentType, content,
-      prompt_meta: { productName, features, targetAudience, keywords, tone },
+      prompt_meta: { productName, features, targetAudience, keywords, tone, extraMeta },
     });
     res.json({ id, title, content_type: contentType, content, created_at: entry.created_at });
   } catch (err) {
