@@ -1,0 +1,12 @@
+{
+  "watch": [
+    "*.js",
+    "routes/**/*.js",
+    "services/**/*.js"
+  ],
+  "ignore": [
+    "smartwrite-db.json",
+    "node_modules/**"
+  ],
+  "ext": "js,mjs,cjs,json"
+}

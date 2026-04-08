@@ -6,13 +6,25 @@ const { generateContent, updateContent } = require('../services/openai');
 
 // POST /api/content/generate
 router.post('/generate', async (req, res) => {
-  const { productName, features, targetAudience, contentType, keywords = [], tone, featureContext = '', extraMeta = {} } = req.body;
-  if (!productName || !features || !targetAudience || !contentType)
-    return res.status(400).json({ error: 'Missing required fields: productName, features, targetAudience, contentType' });
+  let { productName, features, targetAudience, contentType, keywords = [], tone, featureContext = '', extraMeta = {} } = req.body;
+  if (!contentType || !productName) {
+    return res.status(400).json({ error: 'Missing required fields: productName, contentType' });
+  }
 
   const validTypes = ['blog', 'documentation', 'landing_page', 'faq_answer'];
   if (!validTypes.includes(contentType))
     return res.status(400).json({ error: `contentType must be one of: ${validTypes.join(', ')}` });
+
+  if (contentType === 'landing_page') {
+    features = (typeof features === 'string' && features.trim())
+      ? features
+      : (extraMeta?.topicOfferGoal || productName);
+    targetAudience = (typeof targetAudience === 'string' && targetAudience.trim())
+      ? targetAudience
+      : 'Website owners and teams';
+  } else if (!features || !targetAudience) {
+    return res.status(400).json({ error: 'Missing required fields: features, targetAudience' });
+  }
 
   try {
     const content = await generateContent({ productName, features, targetAudience, contentType, keywords, tone, featureContext, extraMeta });

@@ -15,6 +15,8 @@ const express = require('express');
 const router  = express.Router();
 const { v4: uuidv4 } = require('uuid');
 const db      = require('../database');
+// Valid statuses in the 2-layer pipeline:
+// pending_review → verified → approved → published | rejected
 const { generateContent, generateBlogImage, extractKnowledgeFromArticle, correctContent, addContentSection } = require('../services/openai');
 const wp      = require('../services/wordpress');
 const { learnFromUrl } = require('../services/urlLearner');
@@ -37,12 +39,24 @@ router.get('/:id', (req, res) => {
 // ── Create draft (AI generates + saves for review) ──
 router.post('/', async (req, res) => {
   const {
-    productName, features, targetAudience, contentType = 'blog',
+    productName, features: incomingFeatures, targetAudience: incomingAudience, contentType = 'blog',
     tone, keywords = [], featureContext = '', extraMeta = {},
+    category = '', writer_id = null,
   } = req.body;
 
-  if (!productName || !features || !targetAudience)
-    return res.status(400).json({ error: 'productName, features, targetAudience are required' });
+  if (!productName) return res.status(400).json({ error: 'productName is required' });
+  const features = contentType === 'landing_page'
+    ? ((incomingFeatures && String(incomingFeatures).trim()) || extraMeta?.topicOfferGoal || productName)
+    : incomingFeatures;
+  const targetAudience = contentType === 'landing_page'
+    ? ((incomingAudience && String(incomingAudience).trim()) || 'Website owners and teams')
+    : incomingAudience;
+
+  // documentation: featureDescription is optional — featureName is enough
+  const strictValidation = contentType !== 'landing_page' && contentType !== 'documentation';
+  if (strictValidation && (!features || !targetAudience)) {
+    return res.status(400).json({ error: 'features and targetAudience are required' });
+  }
 
   try {
     const content = await generateContent({ productName, features, targetAudience, contentType, keywords, tone, featureContext, extraMeta });
@@ -53,6 +67,8 @@ router.post('/', async (req, res) => {
 
     const draft = db.createDraft({
       title, content, content_type: contentType, feature_context: featureContext,
+      writer_id,
+      category,
       prompt_meta: { productName, features, targetAudience, keywords, tone, extraMeta },
     });
 
@@ -70,20 +86,53 @@ router.patch('/:id', (req, res) => {
   if (['published'].includes(draft.status))
     return res.status(400).json({ error: 'Cannot edit a published draft' });
 
-  const { title, content, admin_notes } = req.body;
+  const { title, content, admin_notes, category } = req.body;
   const updated = db.updateDraft(req.params.id, {
     ...(title        !== undefined && { title }),
     ...(content      !== undefined && { content }),
     ...(admin_notes  !== undefined && { admin_notes }),
+    ...(category     !== undefined && { category }),
   });
   res.json(updated);
 });
 
-// ── Approve ────────────────────────────────────
-router.post('/:id/approve', (req, res) => {
+// ── Verify (Layer 1) ───────────────────────────
+// Moves draft from pending_review → verified (corrections done, ready for final approval)
+router.post('/:id/verify', (req, res) => {
   const draft = db.getDraftById(req.params.id);
   if (!draft) return res.status(404).json({ error: 'Draft not found' });
   if (!['pending_review', 'rejected'].includes(draft.status))
+    return res.status(400).json({ error: `Can only verify a draft that is pending review or rejected` });
+
+  const updated = db.updateDraft(req.params.id, {
+    status: 'verified',
+    verified_at: new Date().toISOString(),
+    admin_notes: req.body.notes || draft.admin_notes,
+  });
+  res.json(updated);
+});
+
+// ── Send back to review ─────────────────────────
+// Moves verified → pending_review (re-open for corrections)
+router.post('/:id/request-changes', (req, res) => {
+  const draft = db.getDraftById(req.params.id);
+  if (!draft) return res.status(404).json({ error: 'Draft not found' });
+  if (!['verified', 'approved'].includes(draft.status))
+    return res.status(400).json({ error: 'Only verified or approved drafts can be sent back for review' });
+
+  const updated = db.updateDraft(req.params.id, {
+    status: 'pending_review',
+    admin_notes: req.body.notes || draft.admin_notes,
+  });
+  res.json(updated);
+});
+
+// ── Approve (Layer 2) ──────────────────────────
+// Moves verified → approved (ready to publish)
+router.post('/:id/approve', (req, res) => {
+  const draft = db.getDraftById(req.params.id);
+  if (!draft) return res.status(404).json({ error: 'Draft not found' });
+  if (!['verified', 'pending_review', 'rejected'].includes(draft.status))
     return res.status(400).json({ error: `Cannot approve a draft with status "${draft.status}"` });
 
   const updated = db.updateDraft(req.params.id, { status: 'approved', admin_notes: req.body.notes || draft.admin_notes });
@@ -115,11 +164,41 @@ router.post('/:id/publish', async (req, res) => {
     return res.status(400).json({ error: 'WordPress is not connected. Configure it in WP & Style Setup.' });
 
   try {
+    // Resolve category name → WordPress category ID (create if not exists)
+    let categoryIds = [];
+    if (draft.category?.trim()) {
+      try {
+        const catId = await wp.ensureCategory(draft.category.trim());
+        if (catId) categoryIds = [catId];
+      } catch(e) {
+        console.warn('[publish] category resolve failed, publishing without category:', e.message);
+      }
+    }
+
+    // Resolve writer → WP author ID
+    let wpAuthorId = null;
+    if (draft.content_type === 'blog' && !draft.writer_id) {
+      return res.status(400).json({ error: 'Blog publish requires a selected writer profile.' });
+    }
+    if (draft.writer_id) {
+      const writer = db.getWriterById(draft.writer_id);
+      if (!writer) {
+        return res.status(400).json({ error: 'Selected writer profile was not found.' });
+      }
+      if (!writer.wp_user_id) {
+        return res.status(400).json({ error: `Writer "${writer.name}" is not mapped to a WordPress user. Sync writers from WordPress setup first.` });
+      }
+      wpAuthorId = writer.wp_user_id;
+    }
+
     const { wp_post_id, wp_post_url } = await wp.publishPost({
-      title:   draft.title,
-      content: draft.content,
-      status:  'publish',
-      excerpt: draft.content.split('\n').filter(l => l.trim() && !l.startsWith('#')).slice(0, 2).join(' ').slice(0, 200),
+      title:            draft.title,
+      content:          draft.content,
+      status:           'publish',
+      excerpt:          draft.content.split('\n').filter(l => l.trim() && !l.startsWith('#')).slice(0, 2).join(' ').slice(0, 200),
+      categoryIds,
+      featuredImageUrl: draft.image_url || null,
+      wpAuthorId,       // assigns post to writer's WP account
     });
 
     const updated = db.updateDraft(draft.id, {
@@ -176,6 +255,31 @@ router.post('/:id/generate-image', async (req, res) => {
     console.error('[generate-image]', err);
     res.status(500).json({ error: 'Image generation failed', detail: err.message });
   }
+});
+
+// ── Comments (review thread) ───────────────────
+// POST   /api/drafts/:id/comments         add comment
+// PATCH  /api/drafts/:id/comments/:cid    resolve/unresolve
+// DELETE /api/drafts/:id/comments/:cid    delete
+router.post('/:id/comments', (req, res) => {
+  const { text } = req.body;
+  if (!text?.trim()) return res.status(400).json({ error: 'text is required' });
+  const comment = db.addDraftComment(req.params.id, { text });
+  if (!comment) return res.status(404).json({ error: 'Draft not found' });
+  res.status(201).json(comment);
+});
+
+router.patch('/:id/comments/:cid', (req, res) => {
+  const { resolved } = req.body;
+  const comment = db.resolveDraftComment(req.params.id, req.params.cid, resolved !== false);
+  if (!comment) return res.status(404).json({ error: 'Comment not found' });
+  res.json(comment);
+});
+
+router.delete('/:id/comments/:cid', (req, res) => {
+  const ok = db.deleteDraftComment(req.params.id, req.params.cid);
+  if (!ok) return res.status(404).json({ error: 'Comment not found' });
+  res.json({ message: 'Comment deleted' });
 });
 
 // ── Insert inline images at H2 section breaks ─────────────────────

@@ -9,7 +9,16 @@ const OpenAI = require('openai');
 const wpService = require('./wordpress');
 const db = require('../database');
 
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+let _openaiClient = null;
+function getOpenAIClient() {
+  if (_openaiClient) return _openaiClient;
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey || !apiKey.trim()) {
+    throw new Error('OPENAI_API_KEY is missing. Set it in backend/.env and restart the backend server.');
+  }
+  _openaiClient = new OpenAI({ apiKey });
+  return _openaiClient;
+}
 
 // ──────────────────────────────────────────────
 // Main: fetch posts → analyse → save profile
@@ -43,7 +52,7 @@ Return a JSON object with EXACTLY these fields:
   "content_summary": "A 3-4 sentence comprehensive style guide that can be injected verbatim into an AI prompt to replicate this exact writing style. Be specific."
 }`;
 
-  const res = await openai.chat.completions.create({
+  const res = await getOpenAIClient().chat.completions.create({
     model: 'gpt-4o',
     messages: [{ role: 'user', content: prompt }],
     temperature: 0.2,

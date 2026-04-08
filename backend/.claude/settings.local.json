@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 -m json.tool)",
+      "WebFetch(domain:codelabs.developers.google.com)",
+      "Read(//Users/akhilvijayan/Desktop/hackathon/smartwrite-ai/frontend/**)",
+      "Bash(npx vite:*)",
+      "Bash(node --check services/seoResearcher.js)",
+      "Bash(node --check routes/research.js)",
+      "Bash(node --check ../backend/routes/drafts.js)",
+      "Bash(node --check ../backend/services/openai.js)"
+    ]
+  }
+}

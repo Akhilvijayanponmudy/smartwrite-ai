@@ -5,7 +5,7 @@ import {
   Settings, User, Lock, Link, BookOpen, Zap, ChevronRight,
   FileText, Target, Tag, Save, AlertCircle, Brain, Trash2,
   ExternalLink, PlusCircle, Search, Database, Scan, ChevronDown, ChevronUp,
-  BarChart2, X,
+  BarChart2, X, Upload, ShieldCheck,
 } from 'lucide-react';
 
 const API = '/api';
@@ -50,15 +50,37 @@ export default function WordPressSetup() {
   const [searching, setSearching]     = useState(false);
   const [searchResult, setSearchResult] = useState(null);
 
+  // Brand guidelines state
+  const [brand, setBrand]             = useState(null);   // { exists, filename, uploaded_at, preview, char_count, word_count }
+  const [brandUploading, setBrandUploading] = useState(false);
+  const [brandDragging, setBrandDragging]   = useState(false);
+  const [landingKB, setLandingKB] = useState({
+    design_reference_url: '',
+    primary_colors: [],
+    secondary_color: '',
+    cta_button_color: '',
+    raw_text: '',
+    logo_url: '',
+    logo_notes: '',
+    logo_asset: null,
+    logo_data_url: '',
+    reference_images: [],
+  });
+  const [landingSaving, setLandingSaving] = useState(false);
+  const [landingUploading, setLandingUploading] = useState(false);
+  const [logoUploading, setLogoUploading] = useState(false);
+
   useEffect(() => { loadAll(); }, []);
 
   async function loadAll() {
     try {
-      const [pRes, wpRes, spRes, srcRes] = await Promise.all([
+      const [pRes, wpRes, spRes, srcRes, bgRes, lkbRes] = await Promise.all([
         axios.get(`${API}/product`),
         axios.get(`${API}/wordpress/status`),
         axios.get(`${API}/wordpress/style-profile`),
         axios.get(`${API}/skillup/sources`),
+        axios.get(`${API}/brand-guidelines`),
+        axios.get(`${API}/brand-guidelines/landing`),
       ]);
       const p = pRes.data;
       setProduct({ name: p.name||'', description: p.description||'', features: p.features||'', target_audience: p.target_audience||'' });
@@ -66,7 +88,163 @@ export default function WordPressSetup() {
       setWpStatus(wpRes.data);
       if (spRes.data.analyzed_at) setStyle(spRes.data);
       setSources(srcRes.data.sources || []);
+      setBrand(bgRes.data);
+      setLandingKB({
+        design_reference_url: lkbRes.data?.design_reference_url || '',
+        primary_colors: Array.isArray(lkbRes.data?.primary_colors) ? lkbRes.data.primary_colors : [],
+        secondary_color: lkbRes.data?.secondary_color || '',
+        cta_button_color: lkbRes.data?.cta_button_color || '',
+        raw_text: lkbRes.data?.raw_text || '',
+        logo_url: lkbRes.data?.logo_url || '',
+        logo_notes: lkbRes.data?.logo_notes || '',
+        logo_asset: lkbRes.data?.logo_asset || null,
+        logo_data_url: lkbRes.data?.logo_data_url || '',
+        reference_images: Array.isArray(lkbRes.data?.reference_images) ? lkbRes.data.reference_images : [],
+      });
     } catch(e) { console.error(e); }
+  }
+
+  async function uploadBrandFile(file) {
+    if (!file) return;
+    const ext = file.name.split('.').pop().toLowerCase();
+    if (!['txt','docx','pdf','md'].includes(ext)) {
+      setMsg({ type:'error', text: 'Only .txt, .docx, .pdf, or .md files are supported' });
+      return;
+    }
+    setBrandUploading(true); setMsg({});
+    try {
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        try {
+          const content_base64 = ev.target.result.split(',')[1]; // strip data:...;base64,
+          const { data } = await axios.post(`${API}/brand-guidelines/upload`, {
+            filename: file.name,
+            content_base64,
+          });
+          setBrand({ exists: true, ...data });
+          setMsg({ type:'success', text: `Brand guidelines uploaded — ${data.word_count.toLocaleString()} words extracted from "${data.filename}"` });
+        } catch(e) {
+          setMsg({ type:'error', text: e.response?.data?.error || 'Upload failed' });
+        } finally { setBrandUploading(false); }
+      };
+      reader.readAsDataURL(file);
+    } catch(e) {
+      setBrandUploading(false);
+      setMsg({ type:'error', text: e.message });
+    }
+  }
+
+  async function clearBrandGuidelines() {
+    try {
+      await axios.delete(`${API}/brand-guidelines`);
+      setBrand({ exists: false });
+      setMsg({ type:'success', text: 'Brand guidelines cleared' });
+    } catch(e) { setMsg({ type:'error', text: 'Clear failed' }); }
+  }
+
+  async function saveLandingKB() {
+    setLandingSaving(true); setMsg({});
+    try {
+      const { data } = await axios.put(`${API}/brand-guidelines/landing`, {
+        design_reference_url: landingKB.design_reference_url,
+        primary_colors: landingKB.primary_colors,
+        secondary_color: landingKB.secondary_color,
+        cta_button_color: landingKB.cta_button_color,
+        raw_text: landingKB.raw_text,
+        logo_url: landingKB.logo_url,
+        logo_notes: landingKB.logo_notes,
+        logo_asset: landingKB.logo_asset || null,
+        reference_images: landingKB.reference_images || [],
+      });
+      setLandingKB({
+        design_reference_url: data.design_reference_url || '',
+        primary_colors: Array.isArray(data.primary_colors) ? data.primary_colors : [],
+        secondary_color: data.secondary_color || '',
+        cta_button_color: data.cta_button_color || '',
+        raw_text: data.raw_text || '',
+        logo_url: data.logo_url || '',
+        logo_notes: data.logo_notes || '',
+        logo_asset: data.logo_asset || null,
+        logo_data_url: data.logo_asset?.content_base64 ? `data:${data.logo_asset?.mime_type || 'image/png'};base64,${data.logo_asset.content_base64}` : '',
+        reference_images: Array.isArray(data.reference_images) ? data.reference_images : [],
+      });
+      setMsg({ type: 'success', text: 'Landing page knowledge base saved' });
+    } catch(e) { setMsg({ type:'error', text: e.response?.data?.error || 'Failed to save landing KB' }); }
+    finally { setLandingSaving(false); }
+  }
+
+  async function uploadLandingReferenceImage(file) {
+    if (!file) return;
+    const ext = file.name.split('.').pop().toLowerCase();
+    if (!['png','jpg','jpeg','webp','gif'].includes(ext)) {
+      setMsg({ type:'error', text:'Only image files are supported (.png, .jpg, .jpeg, .webp, .gif)' });
+      return;
+    }
+    setLandingUploading(true); setMsg({});
+    try {
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        try {
+          const content_base64 = ev.target.result.split(',')[1];
+          const { data } = await axios.post(`${API}/brand-guidelines/landing/upload-image`, {
+            filename: file.name,
+            content_base64,
+          });
+          setLandingKB(s => ({ ...s, reference_images: data.reference_images || s.reference_images }));
+          setMsg({ type:'success', text:`Reference image analyzed and added: ${file.name}` });
+        } catch(e) {
+          setMsg({ type:'error', text: e.response?.data?.error || 'Landing image upload failed' });
+        } finally { setLandingUploading(false); }
+      };
+      reader.readAsDataURL(file);
+    } catch(e) {
+      setLandingUploading(false);
+      setMsg({ type:'error', text: e.message });
+    }
+  }
+
+  async function uploadLandingLogo(file) {
+    if (!file) return;
+    const ext = file.name.split('.').pop().toLowerCase();
+    if (!['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'].includes(ext)) {
+      setMsg({ type:'error', text:'Only logo images are supported (.png, .jpg, .jpeg, .webp, .gif, .svg)' });
+      return;
+    }
+    setLogoUploading(true); setMsg({});
+    try {
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        try {
+          const content_base64 = ev.target.result.split(',')[1];
+          const { data } = await axios.post(`${API}/brand-guidelines/landing/upload-logo`, {
+            filename: file.name,
+            content_base64,
+          });
+          setLandingKB(s => ({
+            ...s,
+            logo_asset: data.logo_asset || null,
+            logo_data_url: data.logo_data_url || '',
+          }));
+          setMsg({ type:'success', text:`Logo uploaded: ${file.name}` });
+        } catch(e) {
+          setMsg({ type:'error', text: e.response?.data?.error || 'Logo upload failed' });
+        } finally { setLogoUploading(false); }
+      };
+      reader.readAsDataURL(file);
+    } catch(e) {
+      setLogoUploading(false);
+      setMsg({ type:'error', text: e.message });
+    }
+  }
+
+  async function removeLandingLogo() {
+    try {
+      await axios.delete(`${API}/brand-guidelines/landing/logo`);
+      setLandingKB(s => ({ ...s, logo_asset: null, logo_data_url: '' }));
+      setMsg({ type:'success', text:'Landing logo removed' });
+    } catch(e) {
+      setMsg({ type:'error', text:'Failed to remove landing logo' });
+    }
   }
 
   async function saveProduct() {
@@ -171,10 +349,12 @@ export default function WordPressSetup() {
   const SOURCE_COLOR = { product:'text-brand-400 bg-brand-500/10 border-brand-500/20', blog:'text-blue-400 bg-blue-500/10 border-blue-500/20', documentation:'text-purple-400 bg-purple-500/10 border-purple-500/20', competitor:'text-amber-400 bg-amber-500/10 border-amber-500/20', brand_guidelines:'text-emerald-400 bg-emerald-500/10 border-emerald-500/20' };
 
   const TABS = [
-    { id: 'product',   label: 'Product Config', icon: Settings },
-    { id: 'wordpress', label: 'WordPress',       icon: Globe    },
-    { id: 'style',     label: 'Style Profile',   icon: Sparkles },
-    { id: 'skillup',   label: 'Skill Up',        icon: Brain    },
+    { id: 'product',   label: 'Product Config',    icon: Settings    },
+    { id: 'wordpress', label: 'WordPress',          icon: Globe       },
+    { id: 'style',     label: 'Style Profile',      icon: Sparkles    },
+    { id: 'skillup',   label: 'Skill Up',           icon: Brain       },
+    { id: 'brand',     label: 'Brand Guidelines',   icon: ShieldCheck },
+    { id: 'landingkb', label: 'Landing KB',         icon: Globe       },
   ];
 
   return (
@@ -621,6 +801,262 @@ export default function WordPressSetup() {
                 <Sparkles size={32} className="text-slate-700"/>
                 <p className="text-slate-400 text-sm">No style profile yet</p>
                 <p className="text-slate-600 text-xs">Connect WordPress and click "Analyse WordPress Style" to get started</p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── Brand Guidelines tab ── */}
+      {tab === 'brand' && (
+        <div className="grid grid-cols-2 gap-6">
+          {/* Upload card */}
+          <div className="card space-y-4">
+            <h2 className="font-semibold text-white flex items-center gap-2">
+              <ShieldCheck size={16} className="text-emerald-400"/>Brand Guidelines
+              {brand?.exists && <span className="badge badge-green ml-auto">Active</span>}
+            </h2>
+            <p className="text-xs text-slate-500">
+              Upload your brand guidelines document (.txt, .docx, .pdf). SmartWrite AI will inject these as a mandatory constraint into every blog, landing page, and content generation prompt.
+            </p>
+
+            {/* Drop zone */}
+            <label
+              htmlFor="brand-upload"
+              onDragOver={e => { e.preventDefault(); setBrandDragging(true); }}
+              onDragLeave={() => setBrandDragging(false)}
+              onDrop={e => {
+                e.preventDefault(); setBrandDragging(false);
+                const f = e.dataTransfer.files[0];
+                if (f) uploadBrandFile(f);
+              }}
+              className={`flex flex-col items-center justify-center gap-3 border-2 border-dashed rounded-xl p-10 cursor-pointer transition-all ${brandDragging ? 'border-emerald-400 bg-emerald-500/10' : 'border-slate-700 hover:border-emerald-500/50 hover:bg-emerald-500/5'}`}
+            >
+              <Upload size={28} className={brandDragging ? 'text-emerald-400' : 'text-slate-500'}/>
+              <div className="text-center">
+                <p className="text-sm font-medium text-slate-300">
+                  {brandUploading ? 'Extracting text…' : 'Drop file here or click to browse'}
+                </p>
+                <p className="text-xs text-slate-500 mt-1">.txt, .docx, .pdf, .md — max 5 MB</p>
+              </div>
+              <input
+                id="brand-upload" type="file" accept=".txt,.docx,.pdf,.md" className="hidden"
+                disabled={brandUploading}
+                onChange={e => { const f = e.target.files[0]; if (f) uploadBrandFile(f); e.target.value = ''; }}
+              />
+            </label>
+
+            {brandUploading && (
+              <div className="flex items-center gap-2 text-xs text-emerald-400">
+                <RefreshCw size={12} className="animate-spin"/> Uploading and extracting text…
+              </div>
+            )}
+
+            {/* Current guidelines summary */}
+            {brand?.exists && (
+              <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-lg p-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <FileText size={14} className="text-emerald-400"/>
+                    <span className="text-sm font-medium text-emerald-300">{brand.filename}</span>
+                  </div>
+                  <button onClick={clearBrandGuidelines} className="text-slate-500 hover:text-red-400 transition-colors" title="Remove brand guidelines">
+                    <Trash2 size={14}/>
+                  </button>
+                </div>
+                <div className="flex gap-3 text-xs text-slate-400">
+                  <span>{brand.word_count?.toLocaleString()} words</span>
+                  <span>·</span>
+                  <span>{brand.char_count?.toLocaleString()} characters</span>
+                  <span>·</span>
+                  <span>Uploaded {new Date(brand.uploaded_at).toLocaleDateString()}</span>
+                </div>
+                <div className="mt-2">
+                  <p className="text-[10px] text-slate-500 uppercase tracking-wide font-semibold mb-1">Preview</p>
+                  <p className="text-xs text-slate-400 leading-relaxed bg-slate-800/50 rounded p-2 max-h-32 overflow-y-auto font-mono whitespace-pre-wrap">{brand.preview}</p>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Explanation card */}
+          <div className="space-y-4">
+            <div className="card border-emerald-500/20 bg-emerald-500/5 space-y-4">
+              <p className="text-xs font-semibold text-emerald-400">How brand guidelines are applied</p>
+              {[
+                { icon: Sparkles, label: 'Every generation prompt', desc: 'Injected as a MANDATORY block before all other context — GPT-4o must follow it in every output' },
+                { icon: FileText, label: 'Blogs & landing pages', desc: 'Tone, voice, terminology, forbidden words, formatting rules — all enforced automatically' },
+                { icon: Target,   label: 'Content corrections', desc: 'When using AI Correct on a draft, brand guidelines are re-applied to ensure consistency' },
+                { icon: BookOpen, label: 'Plan → Article pipeline', desc: 'Research plans and full SEO articles also respect the brand guidelines document' },
+              ].map(item => (
+                <div key={item.label} className="flex items-start gap-3">
+                  <item.icon size={14} className="text-emerald-400 mt-0.5 shrink-0"/>
+                  <div>
+                    <p className="text-xs font-medium text-slate-200">{item.label}</p>
+                    <p className="text-xs text-slate-500">{item.desc}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="card border-slate-700 space-y-2">
+              <p className="text-xs font-semibold text-slate-300">What to include in your guidelines</p>
+              {['Brand tone & voice (formal, casual, authoritative…)', 'Terminology — preferred terms and words to avoid', 'Formatting rules (oxford comma, sentence case vs title case…)', 'Target audience persona summary', 'USPs to always highlight', 'Competitor names to never mention'].map(item => (
+                <div key={item} className="flex items-center gap-2 text-xs text-slate-400">
+                  <CheckCircle size={10} className="text-emerald-500 shrink-0"/> {item}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Landing KB tab ── */}
+      {tab === 'landingkb' && (
+        <div className="grid grid-cols-2 gap-6">
+          <div className="card space-y-4">
+            <h2 className="font-semibold text-white flex items-center gap-2">
+              <Globe size={16} className="text-emerald-400"/>Landing Page Knowledge Base
+            </h2>
+            <p className="text-xs text-slate-500">
+              Save landing-page design references here. These defaults are reused on every landing page generation.
+            </p>
+
+            <div>
+              <label className="label">Figma / Design Link</label>
+              <input
+                className="input"
+                placeholder="https://www.figma.com/file/... (optional)"
+                value={landingKB.design_reference_url}
+                onChange={e => setLandingKB(s => ({ ...s, design_reference_url: e.target.value }))}
+              />
+            </div>
+
+            <div>
+              <label className="label">Primary Colors (Hex)</label>
+              <input
+                className="input"
+                placeholder="#0B5FFF, #111827, #F3F6FF"
+                value={(landingKB.primary_colors || []).join(', ')}
+                onChange={e => {
+                  const colors = e.target.value.split(',').map(c => c.trim()).filter(Boolean);
+                  setLandingKB(s => ({ ...s, primary_colors: colors }));
+                }}
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="label">Secondary Color</label>
+                <input
+                  className="input"
+                  placeholder="#EAF2FF"
+                  value={landingKB.secondary_color || ''}
+                  onChange={e => setLandingKB(s => ({ ...s, secondary_color: e.target.value }))}
+                />
+              </div>
+              <div>
+                <label className="label">CTA Button Color</label>
+                <input
+                  className="input"
+                  placeholder="#0B66E4"
+                  value={landingKB.cta_button_color || ''}
+                  onChange={e => setLandingKB(s => ({ ...s, cta_button_color: e.target.value }))}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="label">Landing Design Guidelines</label>
+              <textarea
+                className="textarea h-24"
+                placeholder="Reusable layout/visual rules for all landing pages."
+                value={landingKB.raw_text}
+                onChange={e => setLandingKB(s => ({ ...s, raw_text: e.target.value }))}
+              />
+            </div>
+
+            <div className="border-t border-slate-800 pt-3 space-y-3">
+              <p className="text-xs font-semibold text-slate-300">Logo</p>
+              <div>
+                <label className="label">Upload Logo (local file)</label>
+                <input
+                  type="file"
+                  accept=".png,.jpg,.jpeg,.webp,.gif,.svg"
+                  className="input"
+                  disabled={logoUploading}
+                  onChange={e => { const f = e.target.files?.[0]; if (f) uploadLandingLogo(f); e.target.value=''; }}
+                />
+                <p className="text-xs text-slate-500 mt-1">Upload from your computer. Stored in Landing KB and reused for generation.</p>
+              </div>
+              <div>
+                <label className="label">Logo Usage Notes</label>
+                <textarea
+                  className="textarea h-16"
+                  placeholder="e.g. Use monochrome white logo on dark backgrounds."
+                  value={landingKB.logo_notes}
+                  onChange={e => setLandingKB(s => ({ ...s, logo_notes: e.target.value }))}
+                />
+              </div>
+              {landingKB.logo_data_url && (
+                <div className="border border-slate-700/50 rounded-lg p-3 bg-slate-800/40">
+                  <div className="flex items-center justify-between mb-2">
+                    <p className="text-xs font-medium text-slate-200">
+                      {landingKB.logo_asset?.filename || 'Uploaded logo'}
+                    </p>
+                    <button onClick={removeLandingLogo} className="text-slate-500 hover:text-red-400 transition-colors" title="Remove logo">
+                      <Trash2 size={14}/>
+                    </button>
+                  </div>
+                  <img src={landingKB.logo_data_url} alt="Uploaded logo preview" className="max-h-20 object-contain bg-white rounded p-2" />
+                  {landingKB.logo_asset?.uploaded_at && (
+                    <p className="text-[10px] text-slate-500 mt-2">Uploaded {new Date(landingKB.logo_asset.uploaded_at).toLocaleString()}</p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className="label">Upload Landing Reference Image</label>
+              <input
+                type="file"
+                accept=".png,.jpg,.jpeg,.webp,.gif"
+                className="input"
+                disabled={landingUploading}
+                onChange={e => { const f = e.target.files?.[0]; if (f) uploadLandingReferenceImage(f); e.target.value=''; }}
+              />
+              <p className="text-xs text-slate-500 mt-1">
+                If Figma is not available, upload a landing screenshot/design. AI will extract reusable style notes.
+              </p>
+            </div>
+
+            <button onClick={saveLandingKB} disabled={landingSaving} className="btn-primary w-full justify-center">
+              {landingSaving ? <><RefreshCw size={14} className="animate-spin"/>Saving…</> : <><Save size={14}/>Save Landing KB</>}
+            </button>
+          </div>
+
+          <div className="card space-y-3">
+            <h3 className="font-semibold text-white text-sm">Reference Images</h3>
+            {(landingKB.reference_images || []).length === 0 ? (
+              <p className="text-xs text-slate-500">No landing reference images uploaded yet.</p>
+            ) : (
+              <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
+                {(landingKB.reference_images || []).map(img => (
+                  <div key={img.id} className="border border-slate-700/50 rounded-lg p-3 bg-slate-800/40">
+                    <p className="text-xs font-medium text-slate-200">{img.filename}</p>
+                    <p className="text-[10px] text-slate-500 mt-0.5">Uploaded {new Date(img.uploaded_at).toLocaleString()}</p>
+                    <p className="text-xs text-slate-400 mt-2 whitespace-pre-wrap">{img.extracted_notes || 'No extracted notes.'}</p>
+                    {Array.isArray(img.image_assets) && img.image_assets.length > 0 && (
+                      <div className="mt-2">
+                        <p className="text-[10px] text-slate-500 uppercase tracking-wide mb-1">Extracted image assets</p>
+                        <div className="flex flex-wrap gap-1">
+                          {img.image_assets.map((asset, idx) => (
+                            <span key={`${img.id}-${idx}`} className="badge badge-green">{asset}</span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ))}
               </div>
             )}
           </div>

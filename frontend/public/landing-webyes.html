@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WebYes Accessibility</title>
+  <style>
+    :root {
+      --primary: #0b66e4;
+      --secondary: #eaf2ff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --dark: #111827;
+      --bg: #ffffff;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      line-height: 1.35;
+    }
+    .container {
+      width: 100%;
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 0 18px;
+    }
+    .mobile-frame {
+      max-width: 390px;
+      margin: 0 auto;
+      background: #fff;
+      box-shadow: 0 0 0 1px #eef2f7;
+    }
+    .topbar {
+      padding: 10px 16px;
+      font-size: 11px;
+      color: var(--primary);
+      font-weight: 700;
+    }
+    .hero {
+      text-align: center;
+      padding: 20px 18px 26px;
+      background: linear-gradient(180deg, #ffffff 0%, #f5f8ff 100%);
+    }
+    h1 {
+      margin: 8px 0 14px;
+      font-size: 30px;
+      line-height: 1.16;
+      letter-spacing: -0.02em;
+    }
+    .hero p {
+      margin: 0 auto 14px;
+      color: #4b5563;
+      font-size: 14px;
+      max-width: 320px;
+    }
+    .btn {
+      display: inline-block;
+      border: 0;
+      background: var(--primary);
+      color: #fff;
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 8px 14px;
+      border-radius: 8px;
+    }
+    .dots {
+      margin-top: 12px;
+      display: flex;
+      justify-content: center;
+      gap: 6px;
+    }
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: #cbd5e1;
+    }
+    .dot.active { background: var(--primary); }
+
+    .section {
+      padding: 26px 18px;
+    }
+    .section.alt {
+      background: linear-gradient(180deg, #f7faff 0%, #f1f6ff 100%);
+    }
+    h2 {
+      margin: 0 0 10px;
+      font-size: 20px;
+      line-height: 1.25;
+      letter-spacing: -0.01em;
+      text-align: center;
+    }
+    .sub {
+      margin: 0 auto 16px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+      max-width: 320px;
+    }
+    .feature-grid {
+      display: grid;
+      gap: 10px;
+    }
+    .card {
+      border: 1px solid #e5e7eb;
+      border-radius: var(--radius);
+      background: #fff;
+      padding: 12px;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.04);
+    }
+    .card h3 {
+      margin: 0 0 6px;
+      font-size: 14px;
+    }
+    .card p {
+      margin: 0;
+      color: #6b7280;
+      font-size: 12px;
+    }
+    .mock {
+      margin-top: 12px;
+      border-radius: 16px;
+      border: 1px solid #dbeafe;
+      background: linear-gradient(145deg, #f8fbff, #eef5ff);
+      min-height: 130px;
+      display: grid;
+      place-items: center;
+      color: #7aa8f0;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .mock img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: 16px;
+      display: block;
+    }
+    .split {
+      display: grid;
+      gap: 12px;
+    }
+    .faq .row {
+      border-bottom: 1px solid #e5e7eb;
+      padding: 11px 0;
+      font-size: 12px;
+      color: #374151;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .cta-band {
+      text-align: center;
+      padding: 28px 18px;
+      background: #f7f9fc;
+    }
+    .footer {
+      background: var(--dark);
+      color: #d1d5db;
+      padding: 20px 18px;
+      font-size: 11px;
+    }
+    .footer .brand {
+      color: #fff;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    .tiny {
+      font-size: 10px;
+      color: #9ca3af;
+      margin-top: 6px;
+    }
+    @media (min-width: 760px) {
+      .mobile-frame { max-width: 760px; }
+      .split { grid-template-columns: 1fr 1fr; align-items: center; }
+      .feature-grid { grid-template-columns: 1fr 1fr; }
+      .hero { padding: 34px 24px 34px; }
+      h1 { font-size: 44px; max-width: 650px; margin-left: auto; margin-right: auto; }
+    }
+  </style>
+</head>
+<body>
+  <main class="mobile-frame">
+    <div class="topbar">WebYes</div>
+
+    <section class="hero">
+      <h1>Track, optimize, and improve website accessibility with less effort</h1>
+      <p>Use one simple platform for scanning, monitoring, and AI-assisted fixes across your full accessibility workflow.</p>
+      <a href="#" class="btn">Start for Free</a>
+      <div class="dots">
+        <span class="dot"></span>
+        <span class="dot"></span>
+        <span class="dot active"></span>
+        <span class="dot"></span>
+        <span class="dot"></span>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="split">
+        <div>
+          <h2 style="text-align:left;margin-bottom:8px;">Stay on top of accessibility with one automated tool</h2>
+          <p class="sub" style="text-align:left;margin:0 0 12px;">Get continuous monitoring, clear priorities, and actionable steps that keep your site moving toward compliance.</p>
+          <div class="feature-grid">
+            <div class="card"><h3>Instant Scan</h3><p>Find issues quickly across templates and key pages.</p></div>
+            <div class="card"><h3>Live Monitoring</h3><p>Track new regressions as content and code change.</p></div>
+            <div class="card"><h3>Smart Priorities</h3><p>Fix what matters first with severity-based guidance.</p></div>
+            <div class="card"><h3>Clear Next Steps</h3><p>Know exactly what to do next, without guesswork.</p></div>
+          </div>
+        </div>
+        <div class="mock">
+          <img src="/landing-assets/hero-dashboard.svg" alt="Accessibility dashboard preview" />
+        </div>
+      </div>
+      <div style="margin-top:12px;">
+        <a href="#" class="btn">Learn More</a>
+      </div>
+    </section>
+
+    <section class="section alt">
+      <h2>How WebYes helps in accessibility testing and monitoring</h2>
+      <p class="sub">From first scan to continuous improvements, every step is designed to make accessibility practical and manageable.</p>
+      <div class="split">
+        <div class="card">
+          <h3>Get a full picture of your accessibility readiness</h3>
+          <p>Understand your current status, top blockers, and the fastest route to progress.</p>
+        </div>
+        <div class="mock">
+          <img src="/landing-assets/feature-analytics.svg" alt="Accessibility readiness snapshot interface" />
+        </div>
+      </div>
+      <div class="split" style="margin-top:12px;">
+        <div class="mock">
+          <img src="/landing-assets/feature-analytics.svg" alt="Real-time accessibility metrics panel" />
+        </div>
+        <div class="card">
+          <h3>Run fast, reliable scans with real-time results</h3>
+          <p>Monitor issue trends, verify fixes, and keep confidence high before launch.</p>
+        </div>
+      </div>
+      <div class="split" style="margin-top:12px;">
+        <div class="card">
+          <h3>Use a simple dashboard to prioritize fixes</h3>
+          <p>Assign ownership, reduce noise, and focus engineering time where impact is highest.</p>
+        </div>
+        <div class="mock">
+          <img src="/landing-assets/feature-priority.svg" alt="Accessibility fix prioritization dashboard" />
+        </div>
+      </div>
+      <div class="split" style="margin-top:12px;">
+        <div class="mock">
+          <img src="/landing-assets/feature-ai.svg" alt="AI-assisted accessibility fix recommendations interface" />
+        </div>
+        <div class="card">
+          <h3>Resolve issues faster with AI-assisted recommendations</h3>
+          <p>Get practical fix suggestions your team can apply without slowing delivery.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" style="padding-top:18px;">
+      <div class="split">
+        <div>
+          <h2 style="text-align:left;">Not just accessibility insights, you can do more with WebYes</h2>
+          <a href="#" class="btn">Start Now</a>
+        </div>
+        <div class="feature-grid">
+          <div class="card"><h3>Instant Site Health</h3><p>Monitor score changes over time and by page group.</p></div>
+          <div class="card"><h3>Measure Impact</h3><p>Track outcomes after each release or content update.</p></div>
+          <div class="card"><h3>Review Readiness</h3><p>Validate compliance progress before audits.</p></div>
+          <div class="card"><h3>Team Visibility</h3><p>Share progress across product, design, and engineering.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section faq">
+      <h2>Frequently asked questions</h2>
+      <div class="row"><span>Is WebYes easy to set up on an existing website?</span><span>+</span></div>
+      <div class="row"><span>Can I monitor accessibility continuously?</span><span>+</span></div>
+      <div class="row"><span>Does WebYes help with WCAG-related issues?</span><span>+</span></div>
+      <div class="row"><span>Can agencies manage multiple client sites?</span><span>+</span></div>
+      <div class="row"><span>Do I need technical expertise to get started?</span><span>+</span></div>
+    </section>
+
+    <section class="cta-band">
+      <h2 style="margin-bottom:8px;">Want to see how easy accessibility can be?</h2>
+      <a href="#" class="btn">Start for Free</a>
+      <div class="tiny">No credit card required</div>
+    </section>
+
+    <footer class="footer">
+      <div class="brand">WebYes</div>
+      <div>Accessibility, simplified for teams that ship fast.</div>
+      <div class="tiny">Terms · Privacy · Security</div>
+    </footer>
+  </main>
+</body>
+</html>

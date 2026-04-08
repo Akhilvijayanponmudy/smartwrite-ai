@@ -69,6 +69,40 @@ async function testConnection(config = null) {
 }
 
 // ──────────────────────────────────────────────
+// Fetch all registered WP authors (users with posts)
+// ──────────────────────────────────────────────
+async function fetchAuthors(config = null) {
+  // who_published=true only returns users that have published posts
+  const users = await wpFetch('/users?per_page=100&who=authors&_fields=id,name,slug,description,url,avatar_urls', {}, config);
+  return users.map(u => ({
+    wp_user_id:   u.id,
+    name:         u.name,
+    slug:         u.slug,
+    bio:          u.description || '',
+    avatar_url:   u.avatar_urls?.['96'] || u.avatar_urls?.['48'] || '',
+    profile_url:  u.url || '',
+  }));
+}
+
+// ──────────────────────────────────────────────
+// Fetch published posts for a specific author
+// ──────────────────────────────────────────────
+async function fetchAuthorPosts(wpUserId, perPage = 10, config = null) {
+  const posts = await wpFetch(
+    `/posts?author=${wpUserId}&per_page=${perPage}&status=publish&_fields=id,title,content,link,date,slug`,
+    {}, config
+  );
+  return posts.map(p => ({
+    id:      p.id,
+    title:   p.title?.rendered || '',
+    content: stripHtml(p.content?.rendered || ''),
+    url:     p.link,
+    slug:    p.slug,
+    date:    p.date,
+  }));
+}
+
+// ──────────────────────────────────────────────
 // Fetch published posts (for style analysis)
 // ──────────────────────────────────────────────
 async function fetchPosts({ perPage = 20, page = 1, status = 'publish', type = 'posts' } = {}) {
@@ -104,10 +138,98 @@ async function fetchPost(wpPostId) {
 }
 
 // ──────────────────────────────────────────────
+// Categories — fetch all
+// ──────────────────────────────────────────────
+async function getCategories(config = null) {
+  // WordPress returns max 100 per page — loop until done
+  const all = [];
+  let page  = 1;
+  while (true) {
+    const batch = await wpFetch(`/categories?per_page=100&page=${page}&_fields=id,name,slug,count,parent`, {}, config);
+    if (!batch.length) break;
+    all.push(...batch.map(c => ({ id: c.id, name: c.name, slug: c.slug, count: c.count, parent: c.parent })));
+    if (batch.length < 100) break;
+    page++;
+  }
+  return all;
+}
+
+// ──────────────────────────────────────────────
+// ensureCategory — find by name (case-insensitive) or create it
+// Returns the category ID
+// ──────────────────────────────────────────────
+async function ensureCategory(name, config = null) {
+  if (!name?.trim()) return null;
+  const trimmed = name.trim();
+
+  // Check if already exists
+  const existing = await getCategories(config);
+  const found = existing.find(c => c.name.toLowerCase() === trimmed.toLowerCase() || c.slug === trimmed.toLowerCase().replace(/\s+/g, '-'));
+  if (found) return found.id;
+
+  // Create new category
+  const created = await wpFetch('/categories', {
+    method: 'POST',
+    body: JSON.stringify({ name: trimmed }),
+  }, config);
+  return created.id;
+}
+
+// ──────────────────────────────────────────────
+// Upload an image URL as a WordPress media item
+// Returns the media ID to use as featured_media
+// ──────────────────────────────────────────────
+async function uploadImageFromUrl(imageUrl, filename = 'featured-image.jpg', config = null) {
+  const cfg = config || db.getProductConfig();
+  const baseUrl = cfg.wp_url?.replace(/\/$/, '');
+  if (!baseUrl) throw new Error('WordPress URL not configured');
+
+  // Fetch the image as a buffer
+  const imgRes = await fetch(imageUrl, {
+    headers: { 'User-Agent': 'SmartWriteAI/1.0' },
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!imgRes.ok) throw new Error(`Failed to fetch image: ${imgRes.status}`);
+  const contentType = imgRes.headers.get('content-type') || 'image/jpeg';
+  const imageBuffer = Buffer.from(await imgRes.arrayBuffer());
+
+  // Upload to WP media library
+  const uploadRes = await fetch(`${baseUrl}/wp-json/wp/v2/media`, {
+    method: 'POST',
+    headers: {
+      Authorization:        getAuthHeader(cfg),
+      'Content-Disposition': `attachment; filename="${filename}"`,
+      'Content-Type':        contentType,
+    },
+    body: imageBuffer,
+  });
+  if (!uploadRes.ok) {
+    const txt = await uploadRes.text().catch(() => uploadRes.statusText);
+    throw new Error(`WP media upload failed ${uploadRes.status}: ${txt}`);
+  }
+  const media = await uploadRes.json();
+  return media.id; // featured_media ID
+}
+
+// ──────────────────────────────────────────────
 // Publish a new post
 // ──────────────────────────────────────────────
-async function publishPost({ title, content, status = 'publish', tags = [], excerpt = '' }) {
+async function publishPost({ title, content, status = 'publish', tags = [], excerpt = '', categoryIds = [], featuredImageUrl = null, wpAuthorId = null }) {
   const body = { title, content: markdownToHtml(content), status, excerpt };
+  if (categoryIds.length)  body.categories = categoryIds;
+  if (wpAuthorId)          body.author      = wpAuthorId;
+
+  // Upload featured image and set as featured_media
+  if (featuredImageUrl) {
+    try {
+      const slug    = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40);
+      const mediaId = await uploadImageFromUrl(featuredImageUrl, `${slug}-featured.jpg`);
+      body.featured_media = mediaId;
+    } catch(e) {
+      console.warn('[publishPost] featured image upload failed, publishing without it:', e.message);
+    }
+  }
+
   const post = await wpFetch('/posts', { method: 'POST', body: JSON.stringify(body) });
   return { wp_post_id: post.id, wp_post_url: post.link, slug: post.slug };
 }
@@ -170,4 +292,4 @@ function markdownToHtml(md) {
     .replace(/(<li>.*<\/li>)/gs, '<ul>$1</ul>');
 }
 
-module.exports = { testConnection, fetchPosts, fetchPost, fetchAllPosts, publishPost, updatePost, stripHtml };
+module.exports = { testConnection, fetchPosts, fetchPost, fetchAllPosts, publishPost, updatePost, stripHtml, getCategories, ensureCategory, fetchAuthors, fetchAuthorPosts };

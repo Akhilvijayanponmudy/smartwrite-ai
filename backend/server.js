@@ -10,6 +10,10 @@ const draftsRoutes    = require('./routes/drafts');
 const productRoutes   = require('./routes/product');
 const updatesRoutes   = require('./routes/updates');
 const skillupRoutes   = require('./routes/skillup');
+const ragRoutes       = require('./routes/rag');
+const researchRoutes  = require('./routes/research');
+const writersRoutes        = require('./routes/writers');
+const brandGuidelinesRoutes = require('./routes/brandGuidelines');
 
 const app  = express();
 const PORT = process.env.PORT || 3001;
@@ -36,6 +40,10 @@ app.use('/api/drafts',     draftsRoutes);
 app.use('/api/product',    productRoutes);
 app.use('/api/updates',    updatesRoutes);
 app.use('/api/skillup',    skillupRoutes);
+app.use('/api/rag',        ragRoutes);
+app.use('/api/research',   researchRoutes);
+app.use('/api/writers',           writersRoutes);
+app.use('/api/brand-guidelines',  brandGuidelinesRoutes);
 
 // ── Health ─────────────────────────────────────
 app.get('/health', (_req, res) => res.json({
