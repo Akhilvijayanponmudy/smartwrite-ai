@@ -3,7 +3,8 @@ import axios from 'axios';
 import {
   Trophy, TrendingUp, Eye, ThumbsUp, ThumbsDown,
   Search, Plus, RefreshCw, Sparkles, Trash2, Edit3,
-  ChevronUp, ChevronDown, Filter, BarChart3, Star, X, Check
+  ChevronUp, ChevronDown, Filter, BarChart3, Star, X, Check,
+  Globe, AlertCircle,
 } from 'lucide-react';
 
 const API = '/api';
@@ -61,6 +62,8 @@ export default function FAQDashboard() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [aiRefreshing, setAiRefreshing] = useState({});
   const [votedMap, setVotedMap] = useState({});
+  const [syncing, setSyncing] = useState(false);
+  const [syncMsg, setSyncMsg] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -109,9 +112,21 @@ export default function FAQDashboard() {
     load();
   };
 
-  const satisfactionPct = stats
-    ? Math.round(stats.satisfaction_rate)
-    : 0;
+  const satisfactionPct = stats ? Math.round(stats.satisfaction_rate) : 0;
+
+  const handleSync = async () => {
+    if (!confirm('This will replace all current FAQs with real data read from your WordPress posts. Continue?')) return;
+    setSyncing(true); setSyncMsg(null);
+    try {
+      const { data } = await axios.post(`${API}/wordpress/sync-faqs`);
+      setSyncMsg({ type: 'success', text: data.message });
+      load();
+    } catch (e) {
+      setSyncMsg({ type: 'error', text: e.response?.data?.error || 'Sync failed — is WordPress connected?' });
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   return (
     <div className="p-6 space-y-6 animate-slide-up">
@@ -123,10 +138,24 @@ export default function FAQDashboard() {
           </h1>
           <p className="text-slate-400 text-sm mt-1">Ranked by views, votes, and engagement score</p>
         </div>
-        <button onClick={() => setShowAddModal(true)} className="btn-primary">
-          <Plus size={16} /> Add FAQ
-        </button>
+        <div className="flex items-center gap-2">
+          <button onClick={handleSync} disabled={syncing} className="btn-secondary">
+            {syncing
+              ? <><RefreshCw size={14} className="animate-spin"/>Syncing from WordPress…</>
+              : <><Globe size={14}/>Sync from WordPress</>}
+          </button>
+          <button onClick={() => setShowAddModal(true)} className="btn-primary">
+            <Plus size={16} /> Add FAQ
+          </button>
+        </div>
       </div>
+
+      {/* Sync message */}
+      {syncMsg && (
+        <div className={`flex items-center gap-2 px-4 py-3 rounded-lg text-sm ${syncMsg.type === 'success' ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-300' : 'bg-red-500/10 border border-red-500/20 text-red-300'}`}>
+          {syncMsg.type === 'success' ? <Check size={14}/> : <AlertCircle size={14}/>} {syncMsg.text}
+        </div>
+      )}
 
       {/* Stats */}
       {stats && (
@@ -184,7 +213,14 @@ export default function FAQDashboard() {
             <div key={i} className="card shimmer h-20" />
           ))
         ) : faqs.length === 0 ? (
-          <div className="card text-center py-12 text-slate-500">No FAQs found</div>
+          <div className="card text-center py-16 space-y-4">
+            <Trophy size={40} className="text-slate-700 mx-auto"/>
+            <p className="text-slate-300 font-semibold">No FAQs yet</p>
+            <p className="text-slate-500 text-sm max-w-sm mx-auto">Click <strong className="text-slate-300">Sync from WordPress</strong> to automatically extract real FAQs from your WordPress posts using GPT-4o, or add them manually.</p>
+            <button onClick={handleSync} disabled={syncing} className="btn-primary mx-auto">
+              {syncing ? <><RefreshCw size={14} className="animate-spin"/>Syncing…</> : <><Globe size={14}/>Sync from WordPress</>}
+            </button>
+          </div>
         ) : (
           faqs.map(faq => (
             <div key={faq.id} className="card hover:border-slate-600 transition-all duration-200">

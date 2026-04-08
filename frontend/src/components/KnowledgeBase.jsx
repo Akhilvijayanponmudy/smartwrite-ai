@@ -2,17 +2,19 @@ import { useState, useEffect } from 'react';
 import axios from 'axios';
 import {
   BookOpen, Plus, Trash2, Edit3, Save, X, Search,
-  Tag, FileText, DollarSign, Users, Cpu, RefreshCw
+  Tag, FileText, DollarSign, Users, Cpu, RefreshCw,
+  Globe, Check, AlertCircle,
 } from 'lucide-react';
 
 const API = '/api';
 
 const TYPE_META = {
-  product:  { label: 'Product',  icon: Cpu,         color: 'badge-blue'   },
-  brand:    { label: 'Brand',    icon: FileText,     color: 'badge-purple' },
-  pricing:  { label: 'Pricing',  icon: DollarSign,   color: 'badge-green'  },
-  audience: { label: 'Audience', icon: Users,         color: 'badge-amber'  },
-  other:    { label: 'Other',    icon: BookOpen,     color: 'badge-red'    },
+  product:  { label: 'Product',  icon: Cpu,        color: 'badge-blue'   },
+  brand:    { label: 'Brand',    icon: FileText,    color: 'badge-purple' },
+  features: { label: 'Features', icon: Tag,         color: 'badge-blue'   },
+  pricing:  { label: 'Pricing',  icon: DollarSign,  color: 'badge-green'  },
+  audience: { label: 'Audience', icon: Users,       color: 'badge-amber'  },
+  other:    { label: 'Other',    icon: BookOpen,    color: 'badge-red'    },
 };
 
 export default function KnowledgeBase() {
@@ -22,6 +24,8 @@ export default function KnowledgeBase() {
   const [type, setType] = useState('');
   const [editing, setEditing] = useState(null);
   const [showAdd, setShowAdd] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [syncMsg, setSyncMsg] = useState(null);
 
   const load = async () => {
     setLoading(true);
@@ -43,6 +47,20 @@ export default function KnowledgeBase() {
     load();
   };
 
+  const handleSync = async () => {
+    if (!confirm('This will replace all current Knowledge Base entries with real data read from your WordPress posts. Continue?')) return;
+    setSyncing(true); setSyncMsg(null);
+    try {
+      const { data } = await axios.post(`${API}/wordpress/sync-knowledge`);
+      setSyncMsg({ type: 'success', text: data.message });
+      load();
+    } catch (e) {
+      setSyncMsg({ type: 'error', text: e.response?.data?.error || 'Sync failed — is WordPress connected?' });
+    } finally {
+      setSyncing(false);
+    }
+  };
+
   return (
     <div className="p-6 space-y-6 animate-slide-up">
       {/* Header */}
@@ -53,16 +71,30 @@ export default function KnowledgeBase() {
           </h1>
           <p className="text-slate-400 text-sm mt-1">Company context used as RAG input for all AI content generation</p>
         </div>
-        <button onClick={() => setShowAdd(true)} className="btn-primary">
-          <Plus size={16} /> Add Entry
-        </button>
+        <div className="flex items-center gap-2">
+          <button onClick={handleSync} disabled={syncing} className="btn-secondary">
+            {syncing
+              ? <><RefreshCw size={14} className="animate-spin"/>Syncing from WordPress…</>
+              : <><Globe size={14}/>Sync from WordPress</>}
+          </button>
+          <button onClick={() => setShowAdd(true)} className="btn-primary">
+            <Plus size={16} /> Add Entry
+          </button>
+        </div>
       </div>
+
+      {/* Sync message */}
+      {syncMsg && (
+        <div className={`flex items-center gap-2 px-4 py-3 rounded-lg text-sm ${syncMsg.type === 'success' ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-300' : 'bg-red-500/10 border border-red-500/20 text-red-300'}`}>
+          {syncMsg.type === 'success' ? <Check size={14}/> : <AlertCircle size={14}/>} {syncMsg.text}
+        </div>
+      )}
 
       {/* RAG explanation */}
       <div className="card border-purple-500/20 bg-purple-500/5">
         <p className="text-xs font-semibold text-purple-400 mb-1">How the Knowledge Base is used</p>
         <p className="text-xs text-slate-400">
-          When you generate or update content, SmartWrite retrieves the most relevant entries from this knowledge base and injects them into the AI prompt as grounding context — ensuring brand-accurate, factually correct output.
+          When you generate or update content, SmartWrite retrieves the most relevant entries from this knowledge base and injects them into the AI prompt as grounding context — ensuring brand-accurate, factually correct output. Click <strong className="text-purple-300">Sync from WordPress</strong> to populate this automatically from your real WordPress content.
         </p>
       </div>
 
@@ -89,7 +121,14 @@ export default function KnowledgeBase() {
         {loading ? (
           Array(4).fill(0).map((_, i) => <div key={i} className="card shimmer h-40" />)
         ) : entries.length === 0 ? (
-          <div className="col-span-2 card text-center py-12 text-slate-500">No entries found</div>
+          <div className="col-span-2 card text-center py-16 space-y-4">
+            <BookOpen size={40} className="text-slate-700 mx-auto"/>
+            <p className="text-slate-300 font-semibold">No knowledge entries yet</p>
+            <p className="text-slate-500 text-sm max-w-sm mx-auto">Click <strong className="text-slate-300">Sync from WordPress</strong> to automatically extract your product info, brand voice, features, and audience from your WordPress posts using GPT-4o.</p>
+            <button onClick={handleSync} disabled={syncing} className="btn-primary mx-auto">
+              {syncing ? <><RefreshCw size={14} className="animate-spin"/>Syncing…</> : <><Globe size={14}/>Sync from WordPress</>}
+            </button>
+          </div>
         ) : (
           entries.map(entry =>
             editing?.id === entry.id
@@ -152,6 +191,7 @@ function EditCard({ entry, onChange, onSave, onCancel }) {
 
 function AddModal({ onClose, onCreated }) {
   const [form, setForm] = useState({ title: '', content: '', type: 'product', tags: '' });
+  // TYPE_META is defined in outer scope — available here
   const [loading, setLoading] = useState(false);
 
   const submit = async () => {
